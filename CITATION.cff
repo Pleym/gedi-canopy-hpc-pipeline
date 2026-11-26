@@ -1,0 +1,9 @@
+cff-version: 1.2.0
+message: "If you use this work, please cite it as below."
+title: "GEDI Canopy HPC Pipeline: NASA GEDI lidar canopy heights over France on the ROMEO supercomputer"
+authors:
+  - alias: Pleym
+license: MIT
+repository-code: "https://github.com/Pleym/gedi-canopy-hpc-pipeline"
+url: "https://pleym.github.io/gedi-canopy-hpc-pipeline/"
+keywords: [GEDI, lidar, canopy height, forest structure, NASA Harmony, HPC, Slurm, WebGL, France]

@@ -1,0 +1,9 @@
+# Environment used for the published results: Python 3.13 on ROMEO x64 nodes (pip freeze, 26 Nov 2026).
+h5py==3.16.0           # step 2: read GEDI HDF5 subsets
+harmony-py==1.9.0      # step 2: NASA Harmony server-side subsetting
+pyarrow==26.0.1        # steps 2-6: monthly Parquet files
+numpy==2.5.5
+matplotlib==3.11.2     # steps 3-5: check figures, map, animation frames
+pillow==13.0.0         # steps 4 and site: polygon rasterisation, JPEG
+imageio-ffmpeg==0.8.1  # step 5: static ffmpeg with libx264
+pytest                 # tests/

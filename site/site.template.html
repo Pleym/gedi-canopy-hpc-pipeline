@@ -1,0 +1,678 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Canopy of France · NASA GEDI lidar on ROMEO</title>
+<meta name="description" content="3D viewer of 758,000 NASA GEDI lidar footprints over France, each raised by its canopy height, built track by track in the order the ISS flew them. Processed on the ROMEO supercomputer.">
+<style>
+:root {
+  color-scheme: dark;
+  --bg: #000; --glass: rgba(10,10,10,.72); --line: rgba(255,255,255,.08); --line-2: rgba(255,255,255,.14);
+  --ink: #f2f1ee; --ink-2: #b9b8b2; --muted: #7b7a75; --faint: #45443f;
+  --laser: #ffc861;
+  --font: "Avenir Next", Avenir, Futura, "Century Gothic", "Segoe UI", system-ui, sans-serif;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--bg); color: var(--ink-2); font: 400 13px/1.5 var(--font); -webkit-font-smoothing: antialiased; font-variant-numeric: tabular-nums; }
+a { color: var(--ink-2); text-decoration: none; border-bottom: 1px solid var(--faint); }
+a:hover { color: var(--ink); border-color: var(--ink-2); }
+button { font: inherit; color: inherit; }
+:focus-visible { outline: 1px solid var(--ink-2); outline-offset: 3px; border-radius: 4px; }
+
+/* viewer */
+.viewer { position: relative; height: 100svh; min-height: 600px; overflow: hidden; }
+#cloud { position: absolute; inset: 0; width: 100%; height: 100%; display: block; cursor: grab; touch-action: pan-y; }
+#cloud:active { cursor: grabbing; }
+.viewer::before { content: ""; position: absolute; z-index: 2; inset: 0; pointer-events: none; background: radial-gradient(ellipse 620px 220px at 50% 0, rgba(0,0,0,.9), transparent); }
+.title { position: absolute; z-index: 3; left: 0; right: 0; top: 30px; text-align: center; pointer-events: none; }
+.title small { display: block; font-size: 12px; letter-spacing: .04em; color: var(--muted); }
+.title h1 { font: 200 clamp(2.4rem, 4.6vw, 4rem)/1 var(--font); letter-spacing: -0.01em; color: var(--ink); margin: 8px 0 0; }
+
+/* panel */
+.panel { position: absolute; z-index: 4; top: 20px; right: 20px; width: 284px; max-height: calc(100% - 40px); overflow-y: auto; scrollbar-width: none;
+  background: var(--glass); border: 1px solid var(--line); border-radius: 14px; backdrop-filter: blur(14px) saturate(1.2); padding: 18px 20px 20px; }
+.panel::-webkit-scrollbar { display: none; }
+.group + .group { margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--line); }
+.label { font-size: 11px; font-weight: 500; letter-spacing: .06em; color: var(--muted); margin-bottom: 10px; display: flex; justify-content: space-between; align-items: baseline; }
+.label b { font-weight: 500; color: var(--ink-2); letter-spacing: 0; }
+.count { font: 200 2.1rem/1 var(--font); color: var(--ink); letter-spacing: -0.01em; }
+.count-sub { font-size: 11.5px; color: var(--muted); margin-top: 6px; }
+
+.tog { display: flex; align-items: center; gap: 10px; width: 100%; background: none; border: 0; padding: 5px 0; cursor: pointer; color: var(--muted); text-align: left; transition: color .15s; }
+.tog i { width: 9px; height: 9px; border-radius: 50%; border: 1.5px solid var(--c, var(--ink-2)); flex: none; transition: background .15s; }
+.tog[aria-pressed="true"] { color: var(--ink); }
+.tog[aria-pressed="true"] i { background: var(--c, var(--ink-2)); }
+.tog i.ring { border-radius: 2px; }
+.tog:hover { color: var(--ink); }
+
+.tabs { display: flex; flex-wrap: wrap; gap: 4px 16px; }
+.tabs button { background: none; border: 0; padding: 4px 0; cursor: pointer; color: var(--muted); position: relative; transition: color .15s; }
+.tabs button::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 1px; background: var(--ink); transform: scaleX(0); transform-origin: left; transition: transform .2s; }
+.tabs button[aria-pressed="true"] { color: var(--ink); }
+.tabs button[aria-pressed="true"]::after { transform: scaleX(1); }
+.tabs button:hover { color: var(--ink); }
+
+input[type="range"] { -webkit-appearance: none; appearance: none; width: 100%; height: 18px; background: transparent; margin: 2px 0; cursor: pointer; }
+input[type="range"]::-webkit-slider-runnable-track { height: 1px; background: var(--line-2); }
+input[type="range"]::-moz-range-track { height: 1px; background: var(--line-2); }
+input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 11px; height: 11px; border-radius: 50%; background: var(--ink); margin-top: -5px; border: 0; }
+input[type="range"]::-moz-range-thumb { width: 11px; height: 11px; border-radius: 50%; background: var(--ink); border: 0; }
+.ends { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); }
+
+.player { display: flex; align-items: center; gap: 12px; margin-top: 14px; }
+.round { width: 30px; height: 30px; border-radius: 50%; border: 1px solid var(--line-2); background: none; display: grid; place-items: center; cursor: pointer; color: var(--ink); flex: none; transition: border-color .15s, background .15s; }
+.round:hover { border-color: var(--ink-2); }
+.round svg { width: 11px; height: 11px; fill: currentColor; }
+.round.txt { width: auto; padding: 0 10px; border-radius: 15px; font-size: 11.5px; }
+.track { flex: 1; height: 1px; background: var(--line-2); position: relative; }
+.track i { position: absolute; inset: 0 auto 0 0; width: 0; background: var(--ink); }
+.when { font-size: 11.5px; color: var(--muted); margin-top: 8px; min-height: 1.5em; }
+.when b { color: var(--laser); font-weight: 500; }
+.note { font-size: 11.5px; color: var(--muted); margin-top: 6px; }
+
+/* dock */
+.dock { position: absolute; z-index: 3; left: 34px; bottom: 28px; right: 340px; display: flex; align-items: flex-end; gap: 26px; flex-wrap: wrap; }
+.zoom { display: flex; flex-direction: column; gap: 6px; }
+.zoom .round { background: var(--glass); backdrop-filter: blur(10px); font-size: 15px; font-weight: 300; }
+.legend { display: flex; gap: 16px; font-size: 12px; color: var(--ink-2); }
+.legend span { display: flex; align-items: center; gap: 7px; }
+.legend i { width: 9px; height: 9px; border-radius: 50%; }
+.cbar { width: 220px; font-size: 11px; color: var(--muted); }
+.cbar .bar { height: 3px; border-radius: 2px; margin: 6px 0 4px; }
+
+/* guided tour */
+.tour { position: fixed; inset: 0; z-index: 50; pointer-events: none; opacity: 0; transition: opacity .3s; }
+.tour.on { opacity: 1; pointer-events: auto; }
+.tour-hole { position: fixed; border-radius: 12px; box-shadow: 0 0 0 1px rgba(255,255,255,.35), 0 0 0 9999px rgba(0,0,0,.74); transition: all .35s cubic-bezier(.2,.7,.2,1); pointer-events: none; }
+.tour-hole.none { width: 0 !important; height: 0 !important; box-shadow: 0 0 0 9999px rgba(0,0,0,.74); }
+.tour-card { position: fixed; width: 300px; background: rgba(12,12,12,.94); border: 1px solid var(--line-2); border-radius: 14px; backdrop-filter: blur(14px); padding: 18px 20px 16px; transition: top .35s cubic-bezier(.2,.7,.2,1), left .35s cubic-bezier(.2,.7,.2,1); box-shadow: 0 20px 60px rgba(0,0,0,.6); }
+.tour-card .n { font-size: 11px; letter-spacing: .06em; color: var(--muted); }
+.tour-card h3 { font: 300 1.35rem/1.2 var(--font); color: var(--ink); margin: 6px 0 8px; }
+.tour-card p { margin: 0; color: var(--ink-2); font-size: 13px; line-height: 1.55; }
+.tour-card p + p { margin-top: 8px; }
+.tour-card .sw { display: inline-block; width: 8px; height: 8px; border-radius: 50%; vertical-align: 0; margin: 0 2px; }
+.tour-nav { display: flex; align-items: center; justify-content: space-between; margin-top: 16px; }
+.tour-nav .skip { background: none; border: 0; color: var(--muted); cursor: pointer; padding: 4px 0; font-size: 12px; }
+.tour-nav .skip:hover { color: var(--ink); }
+.tour-nav .go { display: flex; gap: 8px; }
+.tour-nav .round { width: auto; padding: 0 14px; border-radius: 15px; font-size: 12px; }
+.tour-nav .round.primary { background: var(--ink); color: #000; border-color: var(--ink); }
+.pips { display: flex; gap: 4px; margin-top: 14px; }
+.pips i { flex: 1; height: 2px; background: var(--line-2); border-radius: 1px; transition: background .3s; }
+.pips i.on { background: var(--ink); }
+
+/* map labels */
+.labels { position: absolute; inset: 0; z-index: 2; pointer-events: none; overflow: hidden; }
+.lab { position: absolute; left: 0; top: 0; will-change: transform; white-space: nowrap; }
+.lab.city { display: flex; align-items: center; gap: 6px; font-size: 11.5px; color: var(--ink); text-shadow: 0 0 4px #000, 0 0 2px #000; }
+.lab.city i { width: 4px; height: 4px; border-radius: 50%; background: var(--ink); box-shadow: 0 0 0 2px rgba(0,0,0,.6); margin-left: -2px; }
+.lab.massif { font-size: 10.5px; font-weight: 500; letter-spacing: .14em; text-transform: uppercase; color: var(--ink-2); text-shadow: 0 0 6px #000, 0 0 3px #000; transform-origin: 0 0; }
+.lab.massif span { display: block; transform: translate(-50%, -50%); }
+
+/* study */
+.study { max-width: 1080px; margin: 0 auto; padding: 110px 34px 0; }
+.study h2 { font: 200 2.2rem/1.1 var(--font); color: var(--ink); margin: 0 0 14px; letter-spacing: -0.01em; }
+.study h3 { font-size: 11px; font-weight: 500; letter-spacing: .06em; color: var(--muted); margin: 0 0 12px; }
+.study p { font-size: 15px; line-height: 1.65; color: var(--ink-2); margin: 0 0 12px; max-width: 62ch; }
+.study p b { color: var(--ink); font-weight: 500; }
+.study .row2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: 40px; align-items: start; margin-bottom: 84px; }
+.study figure { margin: 0; }
+.study figure img { width: 100%; display: block; border-radius: 10px; }
+.study figcaption { font-size: 11.5px; color: var(--muted); margin-top: 10px; line-height: 1.5; }
+.study svg { width: 100%; height: auto; display: block; }
+.study svg text { font-family: var(--font); }
+.steps { list-style: none; margin: 18px 0 0; padding: 0; display: grid; grid-template-columns: repeat(5, 1fr); gap: 18px; counter-reset: step; }
+.steps li { counter-increment: step; border-top: 1px solid var(--line-2); padding-top: 12px; font-size: 13px; line-height: 1.55; color: var(--ink-2); }
+.steps li::before { content: counter(step, decimal-leading-zero); display: block; font-size: 11px; color: var(--muted); margin-bottom: 6px; }
+.steps li b { display: block; color: var(--ink); font-weight: 500; margin-bottom: 4px; }
+table.val { border-collapse: collapse; width: 100%; margin-top: 18px; font-size: 13px; }
+table.val th { text-align: left; font-size: 11px; font-weight: 500; letter-spacing: .06em; color: var(--muted); padding: 0 12px 8px 0; border-bottom: 1px solid var(--line-2); }
+table.val td { padding: 9px 12px 9px 0; border-bottom: 1px solid var(--line); color: var(--ink-2); }
+table.val td:first-child { color: var(--ink); }
+table.val td.num { text-align: right; color: var(--ink); }
+table.val th.num { text-align: right; }
+
+/* tools */
+.tools { max-width: 1080px; margin: 0 auto; padding: 100px 34px 30px; }
+.tools h2 { font: 200 2.2rem/1.1 var(--font); color: var(--ink); margin: 0 0 40px; letter-spacing: -0.01em; }
+.cols { display: grid; grid-template-columns: repeat(4, 1fr); gap: 32px; }
+.cols h3 { font-size: 11px; font-weight: 500; letter-spacing: .06em; color: var(--muted); margin: 0 0 14px; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
+.cols ul { list-style: none; margin: 0; padding: 0; }
+.cols li { padding: 5px 0; color: var(--ink); font-size: 14px; }
+.cols li span { display: block; font-size: 12px; color: var(--muted); }
+footer { max-width: 1080px; margin: 60px auto 0; padding: 22px 34px 48px; border-top: 1px solid var(--line); font-size: 11.5px; color: var(--muted); display: flex; justify-content: space-between; gap: 20px; flex-wrap: wrap; }
+
+@media (max-width: 900px) {
+  .viewer { height: auto; min-height: 0; overflow: visible; }
+  #cloud { position: relative; height: 70svh; }
+  .title { top: 18px; }
+  .panel { position: static; width: auto; max-height: none; margin: 0 14px; }
+  .dock { position: static; margin: 16px 20px 0; right: auto; }
+  .zoom .round:not(#help) { display: none; }
+  .tour-card { width: calc(100vw - 32px); }
+  .cols { grid-template-columns: 1fr 1fr; }
+  .study .row2 { grid-template-columns: 1fr; gap: 24px; }
+  .steps { grid-template-columns: 1fr 1fr; }
+}
+</style>
+</head>
+<body>
+<section class="viewer" aria-label="3D viewer of GEDI lidar footprints over France">
+  <canvas id="cloud" aria-label="3D point cloud of GEDI lidar footprints over France, each raised by its canopy height. Drag to orbit, Shift and drag to pan, Ctrl or Command and scroll to zoom."></canvas>
+  <div class="labels" id="labels" aria-hidden="true"></div>
+  <div class="title"><small>NASA GEDI lidar · May–Sept 2019–2026</small><h1>Canopy of France</h1></div>
+
+  <aside class="panel" aria-label="Viewer controls">
+    <div class="group">
+      <div class="label">Footprints</div>
+      <div class="count" id="count">0</div>
+      <div class="count-sub" id="count-sub"></div>
+      <div class="player">
+        <button class="round" id="play" aria-label="Pause"></button>
+        <div class="track"><i id="progress"></i></div>
+        <button class="round txt" id="speed" aria-label="Playback speed">1×</button>
+      </div>
+      <div class="when" id="when"></div>
+      <div class="tabs" id="mode" style="margin-top:8px"><button data-v="build" aria-pressed="true">Build track by track</button><button data-v="all" aria-pressed="false">All at once</button></div>
+    </div>
+    <div class="group">
+      <div class="label">Height filter <b id="minh-v">all</b></div>
+      <input type="range" id="minh" min="0" max="40" step="1" value="0" aria-label="Hide footprints lower than this canopy height">
+      <div class="ends"><span>all footprints</span><span>taller than 40 m</span></div>
+      <div class="note" id="minh-note"></div>
+    </div>
+    <div class="group">
+      <div class="label">Vertical scale <b id="exag-v">×2,400</b></div>
+      <input type="range" id="exag" min="250" max="6000" step="50" value="2400" aria-label="Vertical exaggeration of canopy heights">
+      <div class="label" style="margin-top:12px">Height contrast <b id="gamma-v">×2</b></div>
+      <input type="range" id="gamma" min="1" max="4" step="0.25" value="2" aria-label="Height contrast: 1 draws heights to scale, higher values pull tall and low canopies apart">
+      <div class="ends"><span>to scale</span><span>stretched</span></div>
+      <div class="note" id="gamma-note"></div>
+      <div class="tabs" id="palette" style="margin-top:10px"><button data-v="1" aria-pressed="true">Teal–gold</button><button data-v="0" aria-pressed="false">Green</button><button data-v="2" aria-pressed="false">Mono</button></div>
+    </div>
+    <div class="group">
+      <div class="label">Display</div>
+      <button class="tog" data-k="names" aria-pressed="true" style="--c:var(--ink)"><i></i>Places &amp; forests</button>
+      <button class="tog" data-k="outline" aria-pressed="true" style="--c:var(--ink-2)"><i class="ring"></i>Borders</button>
+      <button class="tog" data-k="spin" aria-pressed="true" style="--c:var(--ink-2)"><i></i>Slow spin</button>
+    </div>
+  </aside>
+
+  <div class="dock">
+    <div class="zoom"><button class="round" id="help" aria-label="Replay the guided tour">?</button><button class="round" id="zin" aria-label="Zoom in">+</button><button class="round" id="zout" aria-label="Zoom out">−</button><button class="round" id="zhome" aria-label="Reset view"><svg viewBox="0 0 12 12"><path d="M6 1 11 5.5V11H7.5V8h-3v3H1V5.5z"/></svg></button></div>
+    <div class="legend"><span><i style="background:var(--laser)"></i>Laser, this beam track</span></div>
+    <div class="cbar">Canopy height (RH98)<div class="bar" id="cbar"></div><div class="ends"><span>0 m</span><span>20 m</span><span>40+ m</span></div></div>
+  </div>
+</section>
+
+<div class="tour" id="tour" role="dialog" aria-modal="true" aria-labelledby="tour-title">
+  <div class="tour-hole" id="tour-hole"></div>
+  <div class="tour-card" id="tour-card">
+    <div class="n" id="tour-n"></div>
+    <h3 id="tour-title"></h3>
+    <div id="tour-text"></div>
+    <div class="pips" id="tour-pips"></div>
+    <div class="tour-nav">
+      <button class="skip" id="tour-skip">Skip tour</button>
+      <div class="go"><button class="round" id="tour-back">Back</button><button class="round primary" id="tour-next">Next</button></div>
+    </div>
+  </div>
+</div>
+
+<section class="study" id="study">
+  <div class="row2">
+    <div>
+      <h3>Why this study</h3>
+      <h2>A laser that measures forests</h2>
+      <p>Since 2019, NASA's <b>GEDI</b> instrument on the International Space Station fires 242 laser pulses a second at the ground, spread over 8 parallel tracks 600 m apart, one footprint every 60 m along each. Each pulse lights a patch about 25 m wide and records how much light comes back from every height: the top of the trees first, the ground last.</p>
+      <p>This page shows <b data-n="points"></b> of those footprints over France, each raised by the height of its canopy and drawn track by track, in the order the station flew them between May 2019 and June 2026.</p>
+      <p>France also has a national airborne lidar survey (<b>IGN LiDAR HD</b>), which measures every tree from a plane. It lets us check what the space laser gets right, and where it goes wrong.</p>
+    </div>
+    <div>
+      <svg viewBox="0 0 640 340" role="img" aria-label="Number of footprints by canopy height: a narrow peak near 3 m for bare ground and fields, then a long plateau of forests from 8 to 30 m" id="hist"></svg>
+    </div>
+  </div>
+  <div class="row2">
+    <div>
+      <h3>How GEDI measures height</h3>
+      <h2>Reading a returned pulse</h2>
+      <p>The returned light, plotted against time, is the <b>waveform</b>. Leaves and branches send back a broad hump; the ground sends back the last, sharpest peak. NASA's algorithm finds that ground peak and measures every height from it, so the altitude of the forest drops out: a 35 m fir at 1,200 m reads 35 m.</p>
+      <p><b>RH98</b> is the height above the ground at which 98% of the light has come back: a robust top of the canopy. Bare fields never read 0 m, but about 3 m, the length of the laser pulse itself.</p>
+      <p>One thing does leak through: <b>slope</b>. On a 30° hillside the ground already spans about 14 m inside one 25 m footprint, so the ground echo smears into the tree echo and RH98 reads too tall. The tall spikes over the Vosges, Jura and Alps are partly real (fir and spruce reach 30–40 m) and partly this bias. It is not corrected yet.</p>
+    </div>
+    <div>
+      <svg viewBox="0 0 640 330" role="img" aria-label="A laser footprint over trees and the returned waveform: canopy hump, ground peak, and RH98 measured from the ground peak">
+        <defs><marker id="ah" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0 L8 4 L0 8z" fill="#ffc861"/></marker></defs>
+        <!-- beam -->
+        <path d="M150 8 L104 236 M150 8 L196 236" stroke="#ffc861" stroke-width="1" opacity=".55" fill="none"/>
+        <path d="M150 8 L150 236" stroke="#ffc861" stroke-width="1" stroke-dasharray="3 4" opacity=".4"/>
+        <text x="168" y="22" font-size="11" fill="#7b7a75">laser pulse from the ISS</text>
+        <!-- trees -->
+        <g fill="#1e5b2a" stroke="#3f9b48" stroke-width="1">
+          <path d="M86 238 L104 120 L122 238z"/><path d="M118 238 L140 92 L162 238z"/><path d="M156 238 L176 132 L196 238z"/><path d="M190 238 L206 160 L222 238z"/>
+        </g>
+        <path d="M30 238 H270" stroke="#b9b8b2" stroke-width="1.5"/>
+        <path d="M104 250 H196" stroke="#ffc861" stroke-width="2"/>
+        <text x="150" y="268" text-anchor="middle" font-size="11" fill="#7b7a75">footprint ≈ 25 m</text>
+        <!-- waveform -->
+        <g transform="translate(360 0)">
+          <path d="M20 238 H270" stroke="#45443f"/>
+          <path d="M20 8 V250" stroke="#45443f"/>
+          <text x="26" y="20" font-size="11" fill="#7b7a75">returned light →</text>
+          <path d="M20 86 C 60 88, 70 98, 92 112 C 120 128, 140 132, 128 150 C 116 168, 70 176, 40 196 C 30 204, 28 214, 40 222 C 70 228, 150 232, 150 238 C 150 244, 70 246, 20 250" fill="none" stroke="#9fdc8c" stroke-width="1.8"/>
+          <text x="136" y="126" font-size="11" fill="#f2f1ee">leaves, branches</text>
+          <text x="160" y="236" font-size="11" fill="#f2f1ee">ground peak</text>
+          <path d="M14 238 H-6" stroke="#ffc861" stroke-width="1"/>
+          <path d="M14 92 H-6" stroke="#ffc861" stroke-width="1"/>
+          <path d="M-2 232 V98" stroke="#ffc861" stroke-width="1.2" marker-end="url(#ah)"/>
+          <text x="-10" y="170" font-size="12" fill="#ffc861" text-anchor="end">RH98</text>
+          <text x="-10" y="186" font-size="10" fill="#7b7a75" text-anchor="end">98% of the light</text>
+        </g>
+        <!-- slope -->
+        <g transform="translate(30 284)">
+          <path d="M0 40 L170 6" stroke="#b9b8b2" stroke-width="1.5"/>
+          <path d="M56 29 L116 17" stroke="#ffc861" stroke-width="2"/>
+          <path d="M116 17 V29 H56" stroke="#7b7a75" stroke-dasharray="2 2" fill="none"/>
+          <text x="190" y="18" font-size="11" fill="#f2f1ee">On a slope the ground inside one footprint is not flat:</text>
+          <text x="190" y="34" font-size="11" fill="#7b7a75">10° ≈ 4 m · 20° ≈ 9 m · 30° ≈ 14 m of ground height, read as extra canopy</text>
+        </g>
+      </svg>
+    </div>
+  </div>
+  <div style="margin-bottom:84px">
+    <h3>How the map was made</h3>
+    <h2>From orbit to a map, on a supercomputer</h2>
+    <ol class="steps" id="steps"></ol>
+  </div>
+  <div class="row2">
+    <div>
+      <h3>Checking the space laser</h3>
+      <h2>Against airborne lidar</h2>
+      <p>For two flat forests, every GEDI footprint was compared with the tallest point of the IGN LiDAR HD canopy model under it. GEDI follows the airborne survey closely, and reads 2–3 m taller on average.</p>
+      <p>Mountains are the open question: that is where the slope bias should show, and the next step of this project.</p>
+      <table class="val" id="val"></table>
+    </div>
+    <figure>
+      <img id="figure" alt="Fontainebleau forest: orthophoto and IGN LiDAR HD canopy height model, with GEDI footprints coloured by canopy height on top">
+      <figcaption>Fontainebleau, 11 × 9 km. Top: IGN orthophoto and LiDAR HD canopy height model. Bottom: the same with every GEDI footprint, on the same colour scale. Low footprints fall on fields, tall ones on the forest. Axes in degrees, left visible on purpose: this is the project's check figure.</figcaption>
+    </figure>
+  </div>
+</section>
+
+<section class="tools" id="tools">
+  <h2>Tools &amp; resources</h2>
+  <div class="cols">
+    <div><h3>Data</h3><ul>
+      <li>NASA GEDI L2A v003<span>LP DAAC, NASA Earthdata</span></li>
+      <li>IGN LiDAR HD<span>canopy height model, validation</span></li>
+      <li>IGN BD ORTHO<span>orthophotos</span></li>
+      <li>Natural Earth<span>borders, 1:10M and 1:50M</span></li>
+    </ul></div>
+    <div><h3>References</h3><ul>
+      <li>Dubayah et al., 2020<span>The GEDI mission, Science of Remote Sensing</span></li>
+      <li>NASA Harmony<span>server-side subsetting</span></li>
+    </ul></div>
+    <div><h3>Compute</h3><ul>
+      <li>ROMEO supercomputer<span>Université de Reims</span></li>
+      <li>Slurm<span>batch jobs on x64 CPU nodes</span></li>
+      <li>NASA CMR<span>granule search</span></li>
+    </ul></div>
+    <div><h3>Software</h3><ul>
+      <li>Python 3.13</li>
+      <li>h5py · PyArrow · NumPy</li>
+      <li>matplotlib · ffmpeg<span>maps and video</span></li>
+      <li>WebGL 2<span>this viewer</span></li>
+    </ul></div>
+  </div>
+</section>
+
+<footer>
+  <span>GEDI L2A v003 courtesy of NASA LP DAAC · IGN LiDAR HD® and BD ORTHO® · Natural Earth (public domain)</span>
+  <span>Processed on ROMEO, Université de Reims</span>
+</footer>
+
+<script type="module">
+const DATA = /*__DATA__*/null;
+const BLOBS = /*__BLOBS__*/null;
+const IMAGES = /*__IMAGES__*/null;
+
+const $ = id => document.getElementById(id);
+const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const ICON = { play: '<svg viewBox="0 0 12 12"><path d="M3 1.5v9l7.5-4.5z"/></svg>', pause: '<svg viewBox="0 0 12 12"><path d="M2.5 1.5h2.6v9H2.5zM6.9 1.5h2.6v9H6.9z"/></svg>' };
+const int = n => Math.round(n).toLocaleString("en-GB");
+const GEDI_EPOCH = Date.UTC(2018, 0, 1), DAY_MS = 864e5;
+const fmtDay = d => new Date(GEDI_EPOCH + d * DAY_MS).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+const beamName = b => "BEAM" + b.toString(2).padStart(4, "0");
+
+/* geometry: a flat plane in units of 100 km, north towards −Z, heights in metres × exaggeration */
+const [WEST, SOUTH, EAST, NORTH] = DATA.bbox;
+const LON0 = (WEST + EAST) / 2, LAT0 = (SOUTH + NORTH) / 2;
+const KX = 111.32 * Math.cos(LAT0 * Math.PI / 180) / 100, KZ = 110.57 / 100, M_TO_UNIT = 1e-5;
+const toX = lon => (lon - LON0) * KX, toZ = lat => -(lat - LAT0) * KZ;
+const SPAN = [(EAST - WEST) * KX, (NORTH - SOUTH) * KZ];
+const H_COLOR_MAX = 40, POINT_ALPHA = [0.08, 0.75], EXAG_DEFAULT = 2400, GAMMA_DEFAULT = 2, PALETTE_DEFAULT = 1;
+
+/* data */
+async function inflate(b64) {
+  const bytes = Uint8Array.from(atob(b64), c => c.charCodeAt(0));
+  return new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream("deflate"))).arrayBuffer());
+}
+const XY = new Uint16Array((await inflate(BLOBS.xy)).buffer);
+const HQ = await inflate(BLOBS.h);
+const LAND = await inflate(BLOBS.land);
+const NPTS = HQ.length, TR = DATA.tracks, NTR = TR.start.length;
+const trackOf = p => { let lo = 0, hi = NTR - 1; while (lo < hi) { const m = (lo + hi + 1) >> 1; if (TR.start[m] <= p) lo = m; else hi = m - 1; } return lo; };
+const tallerShare = minH => { if (minH <= 0) return 1; const q = minH / DATA.h_step_m; let k = 0; for (let i = 0; i < NPTS; i++) if (HQ[i] >= q) k++; return k / NPTS; };
+
+/* WebGL */
+const dot3 = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const cross3 = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const norm3 = a => { const l = Math.hypot(...a) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
+const persp = (fov, asp, n, f) => { const t = 1 / Math.tan(fov / 2), nf = 1 / (n - f); return [t / asp, 0, 0, 0, 0, t, 0, 0, 0, 0, (f + n) * nf, -1, 0, 0, 2 * f * n * nf, 0]; };
+const lookAt = (e, c, u) => { const z = norm3([e[0] - c[0], e[1] - c[1], e[2] - c[2]]), x = norm3(cross3(u, z)), y = cross3(z, x); return [x[0], y[0], z[0], 0, x[1], y[1], z[1], 0, x[2], y[2], z[2], 0, -dot3(x, e), -dot3(y, e), -dot3(z, e), 1]; };
+const mul4 = (a, b) => { const o = new Array(16).fill(0); for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) for (let k = 0; k < 4; k++) o[c * 4 + r] += a[k * 4 + r] * b[c * 4 + k]; return o; };
+const PALETTES = [  // sequential, lightness rising with height; 0 = one-hue green, 1 = teal to gold (default: two hues separate heights better)
+  ["#163f1e", "#2f8a3c", "#8fd47c", "#eaf8de"],
+  ["#0f5552", "#25b3a0", "#b0dc58", "#fbe06a"],
+  ["#3a3a38", "#7d7d79", "#c2c2bc", "#f7f7f3"],
+];
+const rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255);
+
+function program(gl, vs, fs) {
+  const prog = gl.createProgram();
+  for (const [t, src] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]]) { const sh = gl.createShader(t); gl.shaderSource(sh, src); gl.compileShader(sh); if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(sh)); gl.attachShader(prog, sh); }
+  gl.linkProgram(prog); if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog));
+  const U = n => gl.getUniformLocation(prog, n);
+  return { prog, U, A: n => gl.getAttribLocation(prog, n) };
+}
+function buffer(gl, P, name, data, size, type, normalized) {
+  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
+  const l = P.A(name); gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, size, type, normalized, 0, 0);
+}
+
+function createView(canvas) {
+  const gl = canvas.getContext("webgl2", { antialias: true });
+  if (!gl) { canvas.insertAdjacentHTML("afterend", '<p style="position:absolute;top:45%;left:34px;color:#7b7a75">WebGL2 is not available in this browser.</p>'); return null; }
+  const FOG = `uniform vec2 uFog; float fog(float d) { return smoothstep(uFog.x, uFog.y, d); }`;
+
+  // ground: France and neighbours from a land mask texture
+  const G = program(gl, `#version 300 es
+    in vec2 aP; in vec2 aUV; uniform mat4 uMVP; out vec2 vUV; out float vD;
+    void main() { vUV = aUV; gl_Position = uMVP * vec4(aP.x, 0.0, aP.y, 1.0); vD = gl_Position.w; }`, `#version 300 es
+    precision highp float; in vec2 vUV; in float vD; uniform sampler2D uLand; ${FOG} out vec4 frag;
+    void main() { float v = texture(uLand, vUV).r; vec3 c = v > .7 ? vec3(.075,.078,.074) : v > .25 ? vec3(.04) : vec3(.012,.016,.022);
+      frag = vec4(mix(c, vec3(0.0), fog(vD)), 1.0); }`);
+  const gVao = gl.createVertexArray(); gl.bindVertexArray(gVao);
+  const [lw, ls, le, ln] = DATA.land.extent, gx0 = toX(lw), gx1 = toX(le), gz0 = toZ(ln), gz1 = toZ(ls);
+  buffer(gl, G, "aP", new Float32Array([gx0, gz0, gx1, gz0, gx0, gz1, gx1, gz1]), 2, gl.FLOAT, false);
+  buffer(gl, G, "aUV", new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]), 2, gl.FLOAT, false);
+  const tLand = gl.createTexture(); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, tLand); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, DATA.land.width, DATA.land.height, 0, gl.RED, gl.UNSIGNED_BYTE, LAND);
+  for (const p of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, p, gl.LINEAR);
+  for (const p of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, p, gl.CLAMP_TO_EDGE);
+
+  // borders
+  const L = program(gl, `#version 300 es
+    in vec2 aP; uniform mat4 uMVP; out float vD; void main() { gl_Position = uMVP * vec4(aP.x, 0.003, aP.y, 1.0); vD = gl_Position.w; }`, `#version 300 es
+    precision highp float; in float vD; uniform vec4 uColor; ${FOG} out vec4 frag; void main() { frag = vec4(uColor.rgb * (1.0 - fog(vD)), uColor.a); }`);
+  const segments = rings => { const out = []; for (const r of rings) for (let k = 0; k + 1 < r.length; k++) out.push(toX(r[k][0]), toZ(r[k][1]), toX(r[k + 1][0]), toZ(r[k + 1][1])); return new Float32Array(out); };
+  const lines = ["france", "neighbours"].map(k => { const vao = gl.createVertexArray(); gl.bindVertexArray(vao); const d = segments(DATA.outlines[k]); buffer(gl, L, "aP", d, 2, gl.FLOAT, false); return { vao, n: d.length / 2 }; });
+
+  // footprints
+  const P = program(gl, `#version 300 es
+    in vec2 aXY; in float aH;
+    uniform mat4 uMVP; uniform vec2 uSpan; uniform float uExag, uHead, uRise, uGlow, uMinH, uSize, uHStep, uHMax, uGamma;
+    out float vT; out float vNew; out float vD;
+    void main() {
+      float h = aH * uHStep, age = uHead - float(gl_VertexID);
+      if (h < uMinH) { gl_Position = vec4(0.0, 0.0, -2.0, 1.0); gl_PointSize = 0.0; vT = 0.0; vNew = 0.0; vD = 0.0; return; }
+      float r = clamp(age / uRise, 0.0, 1.0); r = 1.0 - pow(1.0 - r, 3.0);
+      float drawn = uHMax * pow(h / uHMax, uGamma);  // contrast: uHMax keeps its height, lower values sink, higher ones stretch
+      vec2 p = (aXY - 0.5) * uSpan;
+      gl_Position = uMVP * vec4(p.x, drawn * uExag * ${M_TO_UNIT.toExponential()} * r + 0.004, -p.y, 1.0);
+      vT = clamp(h / uHMax, 0.0, 1.0); vNew = 1.0 - clamp(age / uGlow, 0.0, 1.0); vD = gl_Position.w;
+      gl_PointSize = uSize * (1.0 + 1.4 * vNew);
+    }`, `#version 300 es
+    precision highp float; in float vT; in float vNew; in float vD;
+    uniform vec3 uRamp[4]; uniform vec3 uLaser; uniform vec2 uAlpha; ${FOG} out vec4 frag;
+    vec3 ramp(float t) { return t < .33 ? mix(uRamp[0], uRamp[1], t / .33) : t < .66 ? mix(uRamp[1], uRamp[2], (t - .33) / .33) : mix(uRamp[2], uRamp[3], (t - .66) / .34); }
+    void main() {
+      vec2 c = gl_PointCoord - 0.5; float r2 = dot(c, c); if (r2 > 0.25) discard;
+      vec3 col = mix(ramp(vT), uLaser, vNew * 0.9);
+      // additive glow, opacity rising with height: dense low footprints stay dim, tall canopies shine
+      float a = mix(uAlpha.x, uAlpha.y, vT);
+      frag = vec4(col * (1.0 - fog(vD) * 0.75), mix(a, 1.0, vNew) * (1.0 - 2.0 * r2));
+    }`);
+  const pVao = gl.createVertexArray(); gl.bindVertexArray(pVao);
+  buffer(gl, P, "aXY", XY, 2, gl.UNSIGNED_SHORT, true);
+  buffer(gl, P, "aH", HQ, 1, gl.UNSIGNED_BYTE, false);
+
+  gl.enable(gl.DEPTH_TEST); gl.clearColor(0, 0, 0, 1);
+  const home = { yaw: 0.16, pitch: 0.46, dist: 16, tx: 0, tz: 0.6 };
+  const cam = { ...home, exag: EXAG_DEFAULT, gamma: GAMMA_DEFAULT, minH: 0, palette: PALETTE_DEFAULT, outline: true, spin: !reduced, head: NPTS, rise: 1, glow: 1 };
+  let dirty = true, visible = true, last = performance.now();
+  const hooks = [];
+  function frame(now) {
+    requestAnimationFrame(frame);
+    const dt = Math.min(now - last, 50); last = now;
+    if (!visible) return;
+    if (cam.spin) { cam.yaw += dt * 0.00003; dirty = true; }
+    const dpr = Math.min(devicePixelRatio || 1, 2), cw = Math.round(canvas.clientWidth * dpr), ch = Math.round(canvas.clientHeight * dpr);
+    if (canvas.width !== cw || canvas.height !== ch) { canvas.width = cw; canvas.height = ch; dirty = true; }
+    if (!dirty) return; dirty = false;
+    gl.viewport(0, 0, canvas.width, canvas.height); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    const asp = canvas.width / canvas.height, d = cam.dist * Math.max(1, 1.3 / asp);
+    const e = [cam.tx + d * Math.cos(cam.pitch) * Math.sin(cam.yaw), d * Math.sin(cam.pitch), cam.tz + d * Math.cos(cam.pitch) * Math.cos(cam.yaw)];
+    const shift = asp > 1.2 ? -0.12 : 0;
+    const mvp = mul4([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, shift, -0.05, 0, 1], mul4(persp(0.62, asp, 0.05, 120), lookAt(e, [cam.tx, 0, cam.tz], [0, 1, 0])));
+    const fog = [d * 1.05, d * 2.4];
+    gl.useProgram(G.prog); gl.bindVertexArray(gVao); gl.uniformMatrix4fv(G.U("uMVP"), false, mvp); gl.uniform2f(G.U("uFog"), ...fog);
+    gl.uniform1i(G.U("uLand"), 0); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    if (cam.outline) {
+      gl.useProgram(L.prog); gl.uniformMatrix4fv(L.U("uMVP"), false, mvp); gl.uniform2f(L.U("uFog"), ...fog);
+      [[0.62, 0.62, 0.6, 1], [0.32, 0.32, 0.31, 1]].forEach((c, k) => { gl.uniform4f(L.U("uColor"), ...c); gl.bindVertexArray(lines[k].vao); gl.drawArrays(gl.LINES, 0, lines[k].n); });
+    }
+    const count = Math.min(NPTS, Math.ceil(cam.head));
+    if (count > 0) {
+      gl.useProgram(P.prog); gl.bindVertexArray(pVao);
+      gl.uniformMatrix4fv(P.U("uMVP"), false, mvp); gl.uniform2f(P.U("uFog"), ...fog); gl.uniform2f(P.U("uSpan"), ...SPAN);
+      gl.uniform1f(P.U("uExag"), cam.exag); gl.uniform1f(P.U("uHead"), cam.head); gl.uniform1f(P.U("uRise"), cam.rise); gl.uniform1f(P.U("uGlow"), cam.glow);
+      gl.uniform1f(P.U("uMinH"), cam.minH); gl.uniform1f(P.U("uHStep"), DATA.h_step_m); gl.uniform1f(P.U("uHMax"), H_COLOR_MAX);
+      gl.uniform1f(P.U("uGamma"), cam.gamma);
+      gl.uniform1f(P.U("uSize"), dpr * 1.6 * Math.min(3, Math.max(0.8, Math.sqrt(home.dist / cam.dist))));
+      gl.uniform3fv(P.U("uRamp"), PALETTES[cam.palette].flatMap(rgb)); gl.uniform3fv(P.U("uLaser"), rgb("#ffc861"));
+      gl.uniform2f(P.U("uAlpha"), ...POINT_ALPHA);
+      gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE); gl.depthMask(false);
+      gl.drawArrays(gl.POINTS, 0, count);
+      gl.disable(gl.BLEND); gl.depthMask(true);
+    }
+    for (const hook of hooks) hook(mvp, canvas.clientWidth, canvas.clientHeight);
+  }
+  requestAnimationFrame(frame);
+  new IntersectionObserver(([en]) => { visible = en.isIntersecting; }).observe(canvas);
+  let drag = null;
+  canvas.addEventListener("contextmenu", e => e.preventDefault());
+  canvas.addEventListener("pointerdown", e => { drag = { x: e.clientX, y: e.clientY, pan: e.shiftKey || e.button === 2 }; canvas.setPointerCapture(e.pointerId); });
+  canvas.addEventListener("pointermove", e => {
+    if (!drag) return;
+    const dx = e.clientX - drag.x, dy = e.clientY - drag.y; drag.x = e.clientX; drag.y = e.clientY;
+    if (drag.pan) { const k = cam.dist * 0.0011, c = Math.cos(cam.yaw), s = Math.sin(cam.yaw); cam.tx -= (dx * c + dy * s) * k; cam.tz -= (-dx * s + dy * c) * k; }
+    else { cam.yaw -= dx * 0.005; cam.pitch = Math.max(0.12, Math.min(1.5, cam.pitch + dy * 0.004)); }
+    dirty = true;
+  });
+  canvas.addEventListener("pointerup", () => { drag = null; });
+  canvas.addEventListener("wheel", e => { if (!e.ctrlKey && !e.metaKey) return; e.preventDefault(); zoom(Math.exp(e.deltaY * 0.004)); }, { passive: false });
+  canvas.addEventListener("dblclick", () => reset());
+  const zoom = f => { cam.dist = Math.max(1.2, Math.min(30, cam.dist * f)); dirty = true; };
+  const reset = () => { Object.assign(cam, home); dirty = true; };
+  return { set(o) { Object.assign(cam, o); dirty = true; }, get: () => cam, zoom, reset, onFrame(fn) { hooks.push(fn); dirty = true; } };
+}
+
+/* controls: the build plays the beam tracks in time order, accelerating (head grows with time squared) */
+const BUILD_S = 80, SPEEDS = [1, 2, 4, 8], RISE_S = 0.5, GLOW_S = 0.9, MIN_WINDOW = 60;
+const st = { mode: reduced ? "all" : "build", play: !reduced, speed: 1, t: 0, head: reduced ? NPTS : 0, names: true, outline: true, spin: !reduced };
+const view = createView($("cloud"));
+const headAt = t => NPTS * Math.min(1, (t / BUILD_S) ** 2);
+function tabs(id, fn) { $(id).onclick = e => { const b = e.target.closest("button"); if (!b) return; for (const x of $(id).children) x.setAttribute("aria-pressed", x === b); fn(b.dataset.v); }; }
+const setPlay = on => { st.play = on; $("play").innerHTML = on ? ICON.pause : ICON.play; $("play").setAttribute("aria-label", on ? "Pause" : "Play"); };
+function setMode(m) {
+  st.mode = m;
+  for (const b of $("mode").children) b.setAttribute("aria-pressed", b.dataset.v === m);
+  if (m === "all") { st.head = NPTS; setPlay(false); } else { st.t = 0; st.head = 0; setPlay(true); }
+}
+function info() {
+  const done = st.head >= NPTS, k = trackOf(Math.max(0, Math.ceil(st.head) - 1));
+  $("count").textContent = int(st.head);
+  $("count-sub").textContent = `footprints shown · ${int(done ? NTR : k + 1)} of ${int(NTR)} beam tracks`;
+  $("when").innerHTML = st.mode === "all" || done ? `${fmtDay(TR.day[0])} – ${fmtDay(TR.day[NTR - 1])} · ${int(DATA.stats.passes)} ISS passes`
+    : `<b>${fmtDay(TR.day[k])}</b> · pass ${int(TR.pass[k] + 1)} · ${beamName(TR.beam[k])}`;
+  $("progress").style.width = `${(st.mode === "all" ? 1 : Math.min(1, st.t / BUILD_S)) * 100}%`;
+}
+let lastTick = performance.now(), lastInfo = 0;
+(function tick(now) {
+  const dt = Math.min(now - lastTick, 100) / 1000; lastTick = now;
+  if (st.play && st.mode === "build") {
+    const before = st.head;
+    st.t += dt * st.speed; st.head = headAt(st.t);
+    const rate = Math.max((st.head - before) / Math.max(dt, 1e-3), 1);
+    view?.set({ head: st.head, rise: Math.max(MIN_WINDOW, rate * RISE_S), glow: Math.max(MIN_WINDOW, rate * GLOW_S) });
+    if (st.head >= NPTS) { setPlay(false); view?.set({ rise: 1, glow: 1 }); }
+  } else if (st.mode === "all") view?.set({ head: NPTS, rise: 1, glow: 1 });
+  if (now - lastInfo > 80) { info(); lastInfo = now; }
+  requestAnimationFrame(tick);
+})(performance.now());
+$("play").onclick = () => { if (st.mode === "all") setMode("build"); else { if (st.head >= NPTS) { st.t = 0; st.head = 0; } setPlay(!st.play); } };
+$("speed").onclick = () => { st.speed = SPEEDS[(SPEEDS.indexOf(st.speed) + 1) % SPEEDS.length]; $("speed").textContent = `${st.speed}×`; };
+tabs("mode", setMode);
+$("minh").oninput = e => { const v = +e.target.value; view?.set({ minH: v }); $("minh-v").textContent = v ? `> ${v} m` : "all"; $("minh-note").textContent = v ? `${Math.round(tallerShare(v) * 100)}% of footprints are taller than ${v} m` : ""; };
+$("exag").oninput = e => { view?.set({ exag: +e.target.value }); $("exag-v").textContent = `×${int(+e.target.value)}`; };
+function setGamma(g) {
+  view?.set({ gamma: g });
+  $("gamma-v").textContent = g === 1 ? "to scale" : `×${g}`;
+  $("gamma-note").textContent = g === 1 ? "Spike heights are proportional to canopy heights."
+    : `Not to scale: a 30 m canopy is drawn ${int(3 ** g)}× taller than a 10 m one, instead of 3×. Colours stay linear.`;
+}
+$("gamma").oninput = e => setGamma(+e.target.value);
+setGamma(GAMMA_DEFAULT);
+tabs("palette", v => { view?.set({ palette: +v }); paintBar(+v); });
+for (const b of document.querySelectorAll(".tog")) b.onclick = () => { const on = b.getAttribute("aria-pressed") !== "true"; b.setAttribute("aria-pressed", on); st[b.dataset.k] = on; view?.set({ outline: st.outline, spin: st.spin }); };
+$("zin").onclick = () => view?.zoom(0.85); $("zout").onclick = () => view?.zoom(1.18); $("zhome").onclick = () => view?.reset();
+function paintBar(k) { $("cbar").style.background = `linear-gradient(90deg, ${PALETTES[k].join(", ")})`; }
+paintBar(PALETTE_DEFAULT); setPlay(st.play); view?.set({ spin: st.spin, head: st.head }); info();
+if (reduced) for (const b of $("mode").children) b.setAttribute("aria-pressed", b.dataset.v === "all");
+
+/* place and forest names, projected with the plane each frame */
+(() => {
+  if (!view) return;
+  const items = DATA.places.map(p => ({ X: toX(p.lon), Z: toZ(p.lat), cls: `lab ${p.kind}`, html: p.kind === "city" ? `<i></i><span>${p.name}</span>` : `<span>${p.name}</span>` }));
+  for (const it of items) { it.el = document.createElement("div"); it.el.className = it.cls; it.el.innerHTML = it.html; $("labels").appendChild(it.el); }
+  const project = (m, X, Y, Z, w, h) => {
+    const cx = m[0] * X + m[4] * Y + m[8] * Z + m[12], cy = m[1] * X + m[5] * Y + m[9] * Z + m[13], cw = m[3] * X + m[7] * Y + m[11] * Z + m[15];
+    return cw <= 0 ? null : [((cx / cw) * 0.5 + 0.5) * w, (0.5 - (cy / cw) * 0.5) * h];
+  };
+  view.onFrame((m, w, h) => {
+    for (const it of items) {
+      const p = st.names ? project(m, it.X, 0.01, it.Z, w, h) : null;
+      if (!p || p[0] < -50 || p[0] > w + 50 || p[1] < -20 || p[1] > h + 20) { it.el.style.display = "none"; continue; }
+      it.el.style.display = ""; it.el.style.transform = `translate(${p[0]}px, ${p[1]}px)`;
+    }
+  });
+})();
+
+/* study section */
+for (const el of document.querySelectorAll("[data-n]")) el.textContent = int(DATA.stats[el.dataset.n]);
+(() => {
+  const NS = "http://www.w3.org/2000/svg", svg = $("hist"), counts = DATA.stats.rh98_hist_1m;
+  const el = (tag, attrs, text) => { const n = document.createElementNS(NS, tag); for (const k in attrs) n.setAttribute(k, attrs[k]); if (text != null) n.textContent = text; svg.appendChild(n); return n; };
+  const w = 640, h = 340, m = { l: 46, r: 10, t: 24, b: 40 }, max = Math.max(...counts), bw = (w - m.l - m.r) / counts.length;
+  const X = v => m.l + v * bw, Y = v => h - m.b - v / max * (h - m.t - m.b);
+  const ramp = PALETTES[PALETTE_DEFAULT].map(rgb), col = t => { const s = Math.min(2.999, t * 3), i = Math.floor(s), f = s - i; return `rgb(${[0, 1, 2].map(c => Math.round(255 * (ramp[i][c] + (ramp[i + 1][c] - ramp[i][c]) * f))).join(",")})`; };
+  counts.forEach((c, i) => el("rect", { x: X(i) + 0.5, y: Y(c), width: Math.max(1, bw - 1), height: h - m.b - Y(c), fill: col(Math.min(1, (i + 0.5) / H_COLOR_MAX)) }));
+  el("path", { d: `M${m.l} ${h - m.b}H${w - m.r}`, stroke: "#45443f" });
+  for (const v of [0, 10, 20, 30, 40, 50, 60]) el("text", { x: X(v), y: h - m.b + 16, "text-anchor": "middle", "font-size": 11, fill: "#7b7a75" }, v);
+  el("text", { x: (w + m.l) / 2, y: h - 6, "text-anchor": "middle", "font-size": 11, fill: "#b9b8b2" }, "canopy height RH98, m");
+  for (const f of [0.5, 1]) { el("text", { x: m.l - 8, y: Y(max * f) + 4, "text-anchor": "end", "font-size": 10, fill: "#7b7a75" }, `${Math.round(max * f / 1000)}k`); }
+  const peak = counts.indexOf(max);
+  el("text", { x: X(peak + 1.6), y: Y(max) + 12, "font-size": 12, fill: "#f2f1ee" }, "bare ground and fields ≈ 3 m");
+  el("text", { x: X(peak + 1.6), y: Y(max) + 28, "font-size": 11, fill: "#7b7a75" }, "the length of the laser pulse");
+  el("text", { x: X(17), y: Y(max * 0.2) - 10, "font-size": 12, fill: "#f2f1ee" }, "forests, 8–35 m");
+  el("text", { x: m.l, y: 12, "font-size": 11, fill: "#7b7a75" }, `footprints shown in the viewer, by 1 m of height (${int(DATA.stats.points)} in all)`);
+})();
+(() => {
+  const F = DATA.facts, S = DATA.stats, mio = n => `${(n / 1e6).toFixed(1)} million`;
+  const steps = [
+    ["Search", `NASA's catalogue lists ${int(F.granules)} GEDI L2A granules over France since April 2019, ${int(F.granules_leaf_on)} of them in leaf-on months (May–September). None in 2023: GEDI was in storage.`],
+    ["Subset", `NASA Harmony cuts each granule to France and to 8 variables on the server: about ${F.subset_mb} MB instead of ${F.granule_gb} GB. One Slurm job on ROMEO fetched all 35 months in ${F.job.elapsed}.`],
+    ["Filter", `${mio(F.raw_shots)} shots in the download box → ${mio(S.total)} pass NASA's quality flags → ${mio(S.sens_ok)} with beam sensitivity ≥ 0.95 → ${mio(S.conserves)} with RH98 between 0 and 60 m.`],
+    ["Clip", `A France mask (Natural Earth 1:10M, ${int(F.mask_km2)} km²) keeps ${mio(S.france)} shots. This viewer shows one in ${S.subsample} along each beam: ${int(S.points)} footprints on ${int(S.tracks)} beam tracks.`],
+    ["Check", "Every step is plotted on raw coordinates before anything is computed, rows are counted at each filter, and GEDI is compared with the IGN airborne lidar (below)."],
+  ];
+  $("steps").innerHTML = steps.map(([k, v]) => `<li><b>${k}</b>${v}</li>`).join("");
+  $("val").innerHTML = `<tr><th>Forest</th><th class="num">Footprints</th><th class="num">r</th><th class="num">Bias</th><th class="num">MAE</th></tr>` +
+    F.validation.map(v => `<tr><td>${v.site}<br><span style="font-size:11.5px;color:var(--muted)">${v.kind}</span></td><td class="num">${int(v.n)}</td><td class="num">${v.r.toFixed(2)}</td><td class="num">+${v.bias.toFixed(1)} m</td><td class="num">${v.mae.toFixed(1)} m</td></tr>`).join("");
+  $("figure").src = IMAGES.figure || "";
+  if (!IMAGES.figure) $("figure").closest("figure").remove();
+})();
+
+/* guided tour */
+const sw = c => `<span class="sw" style="background:${c}"></span>`;
+const STEPS = [
+  { title: "France, seen by a space laser", text: `<p>Every dot is one footprint of NASA's GEDI lidar, fired from the International Space Station. Its height above the map is the height of the canopy it hit.</p><p>Tall forests rise into spikes; fields stay close to the ground.</p>` },
+  { target: "#cloud", rect: () => { const r = $("cloud").getBoundingClientRect(), p = document.querySelector(".panel").getBoundingClientRect(), right = innerWidth > 900 ? p.left - 24 : r.right - 16; return { left: r.left + 16, top: Math.max(r.top, 0) + 90, width: right - r.left - 32, height: Math.min(r.bottom, innerHeight) - Math.max(r.top, 0) - 200 }; },
+    title: "Explore", text: `<p>Drag to orbit. Hold <b>Shift</b> and drag to move across France. Hold <b>Ctrl</b> or <b>⌘</b> and scroll to zoom, double-click to reset.</p><p>The buttons at the bottom left do the same, and <b>?</b> replays this tour.</p>` },
+  { target: ".group:nth-of-type(1)", title: "Watch it build", text: `<p>The map builds one beam track at a time, in the order the station flew them: slowly at first, then faster and faster.</p><p>${sw("#ffc861")} The <b>laser</b> colour marks the track being drawn; the line below gives its date, the ISS pass and the beam.</p>` },
+  { target: ".group:nth-of-type(2)", title: "Keep only tall trees", text: `<p>Raise the filter to hide footprints lower than a given height. Above 15–20 m, only forests remain: the Landes pine forest, the Vosges, the Jura, the Massif Central.</p>` },
+  { target: ".group:nth-of-type(3)", title: "Shape the spikes", text: `<p>Canopy heights are tens of metres on a map 1,000 km wide, so they are exaggerated: ×2,400 by default.</p><p><b>Height contrast</b> pulls tall and low canopies apart: fields sink to the ground, forests rise. Set it to 1 to draw heights to scale. Tall canopies also shine brighter.</p>` },
+  { target: ".group:nth-of-type(4)", title: "Find your way", text: `<p><b>Places &amp; forests</b> names cities and the main forested massifs. <b>Borders</b> draws France and its neighbours.</p>` },
+  { title: "You're set", text: `<p>Scroll down for how GEDI measures height, why mountains may read too tall, how the map was made on the ROMEO supercomputer, and how it compares with airborne lidar.</p><p>Press <b>?</b> at the bottom left to see this tour again.</p>` },
+];
+const tour = { i: 0, wasPlaying: false };
+function placeTour() {
+  const step = STEPS[tour.i], hole = $("tour-hole"), card = $("tour-card"), pad = 8, gap = 16;
+  let r = null;
+  if (step.rect) r = step.rect();
+  else if (step.target) { const el = document.querySelector(step.target); if (el) { const b = el.getBoundingClientRect(); r = { left: b.left - pad, top: b.top - pad, width: b.width + 2 * pad, height: b.height + 2 * pad }; } }
+  hole.classList.toggle("none", !r);
+  const cw = card.offsetWidth, ch = card.offsetHeight;
+  if (!r) { Object.assign(hole.style, { left: `${innerWidth / 2}px`, top: `${innerHeight / 2}px` }); card.style.left = `${(innerWidth - cw) / 2}px`; card.style.top = `${(innerHeight - ch) / 2}px`; return; }
+  Object.assign(hole.style, { left: `${r.left}px`, top: `${r.top}px`, width: `${r.width}px`, height: `${r.height}px` });
+  let left, top;
+  if (r.left - cw - gap > 12) { left = r.left - cw - gap; top = r.top; }
+  else if (r.left + r.width + cw + gap < innerWidth - 12) { left = r.left + r.width + gap; top = r.top; }
+  else { left = (innerWidth - cw) / 2; top = r.top + r.height + gap > innerHeight - ch - 12 ? r.top - ch - gap : r.top + r.height + gap; }
+  card.style.left = `${Math.max(12, Math.min(innerWidth - cw - 12, left))}px`;
+  card.style.top = `${Math.max(12, Math.min(innerHeight - ch - 12, top))}px`;
+}
+function showStep(i) {
+  tour.i = i;
+  const step = STEPS[i], el = step.target && !step.rect ? document.querySelector(step.target) : null;
+  $("tour-n").textContent = `${i + 1} / ${STEPS.length}`;
+  $("tour-title").textContent = step.title;
+  $("tour-text").innerHTML = step.text;
+  $("tour-pips").innerHTML = STEPS.map((_, k) => `<i class="${k <= i ? "on" : ""}"></i>`).join("");
+  $("tour-back").style.visibility = i ? "visible" : "hidden";
+  $("tour-next").textContent = i === STEPS.length - 1 ? "Start exploring" : i === 0 ? "Show me" : "Next";
+  if (el) el.scrollIntoView({ block: "center", behavior: reduced ? "auto" : "smooth" });
+  else if (i === 0 || i === 1) scrollTo({ top: 0, behavior: reduced ? "auto" : "smooth" });
+  requestAnimationFrame(placeTour); setTimeout(placeTour, 420);
+}
+function openTour() { tour.wasPlaying = st.play; setPlay(false); $("tour").classList.add("on"); showStep(0); $("tour-next").focus(); }
+function closeTour() { $("tour").classList.remove("on"); try { localStorage.setItem("gedi-france-tour-v1", "seen"); } catch (e) { /* private mode */ } if (tour.wasPlaying) setPlay(true); }
+$("tour-next").onclick = () => tour.i === STEPS.length - 1 ? closeTour() : showStep(tour.i + 1);
+$("tour-back").onclick = () => tour.i && showStep(tour.i - 1);
+$("tour-skip").onclick = closeTour;
+$("help").onclick = openTour;
+addEventListener("resize", () => $("tour").classList.contains("on") && placeTour());
+addEventListener("scroll", () => $("tour").classList.contains("on") && placeTour(), { passive: true });
+addEventListener("keydown", e => {
+  if (!$("tour").classList.contains("on")) return;
+  if (e.key === "Escape") closeTour();
+  if (e.key === "ArrowRight") $("tour-next").click();
+  if (e.key === "ArrowLeft") $("tour-back").click();
+});
+let seen = false; try { seen = localStorage.getItem("gedi-france-tour-v1") === "seen"; } catch (e) { /* private mode */ }
+if (!seen && !new URLSearchParams(location.search).has("notour")) setTimeout(openTour, 900);
+</script>
+</body>
+</html>
