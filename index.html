@@ -557,6 +557,8 @@ $("gamma").oninput = e => setGamma(+e.target.value);
 setGamma(GAMMA_DEFAULT);
 tabs("palette", v => { view?.set({ palette: +v }); paintBar(+v); });
 for (const b of document.querySelectorAll(".tog")) b.onclick = () => { const on = b.getAttribute("aria-pressed") !== "true"; b.setAttribute("aria-pressed", on); st[b.dataset.k] = on; view?.set({ outline: st.outline, spin: st.spin }); };
+/* the first touch on the map stops the slow spin; the toggle turns off with it so it can restart it */
+$("cloud").addEventListener("pointerdown", () => { if (!st.spin) return; st.spin = false; document.querySelector('.tog[data-k="spin"]').setAttribute("aria-pressed", false); view?.set({ spin: false }); });
 $("zin").onclick = () => view?.zoom(0.85); $("zout").onclick = () => view?.zoom(1.18); $("zhome").onclick = () => view?.reset();
 function paintBar(k) { $("cbar").style.background = `linear-gradient(90deg, ${PALETTES[k].join(", ")})`; }
 paintBar(PALETTE_DEFAULT); setPlay(st.play); view?.set({ spin: st.spin, head: st.head }); info();
