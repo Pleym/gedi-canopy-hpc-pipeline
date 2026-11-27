@@ -401,7 +401,8 @@ function createView(canvas) {
     in vec2 aP; in vec2 aUV; uniform mat4 uMVP; out vec2 vUV; out float vD;
     void main() { vUV = aUV; gl_Position = uMVP * vec4(aP.x, 0.0, aP.y, 1.0); vD = gl_Position.w; }`, `#version 300 es
     precision highp float; in vec2 vUV; in float vD; uniform sampler2D uLand; ${FOG} out vec4 frag;
-    void main() { float v = texture(uLand, vUV).r; vec3 c = v > .7 ? vec3(.075,.078,.074) : v > .25 ? vec3(.04) : vec3(.012,.016,.022);
+    // only France is filled; sea and neighbours are the clear colour (their borders are drawn as lines), so the plane has no visible edge
+    void main() { vec3 c = texture(uLand, vUV).r > .7 ? vec3(.075,.078,.074) : vec3(0.0);
       frag = vec4(mix(c, vec3(0.0), fog(vD)), 1.0); }`);
   const gVao = gl.createVertexArray(); gl.bindVertexArray(gVao);
   const [lw, ls, le, ln] = DATA.land.extent, gx0 = toX(lw), gx1 = toX(le), gz0 = toZ(ln), gz1 = toZ(ls);
